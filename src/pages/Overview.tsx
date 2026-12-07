@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/context/AppContext";
 import { fileBreakdown, governanceScore, userStats } from "@/data/metrics";
 import { formatGb, formatNumber, formatPct, formatWhen } from "@/lib/format";
@@ -165,7 +166,7 @@ export function OverviewPage() {
 function Driver({ href, label }: { href: string; label: string }) {
   return (
     <li>
-      <Link className="block rounded-lg border border-line px-3 py-2 text-sm hover:bg-sunken" to={href}>{label}</Link>
+      <Link className="og-driver" to={href}><span>{label}</span><ChevronRightIcon width={16} height={16} aria-hidden /></Link>
     </li>
   );
 }

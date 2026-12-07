@@ -56,7 +56,13 @@ export function SettingsPage() {
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return <label className="flex items-center gap-2"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />{label}</label>;
+  return (
+    <label className="og-switch">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <span className="og-switch-track" aria-hidden />
+      <span>{label}</span>
+    </label>
+  );
 }
 
 export function TenantsPage() {

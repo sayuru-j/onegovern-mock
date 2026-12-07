@@ -26,6 +26,7 @@ import {
 } from "@heroicons/react/24/outline";
 import {
   BellIcon,
+  CheckCircleIcon,
   CircleStackIcon,
   ClipboardDocumentCheckIcon as ClipboardSolidIcon,
   Cog6ToothIcon as CogSolidIcon,
@@ -116,6 +117,7 @@ export function Shell() {
   const page = pageTitle(location.pathname, section);
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState(0);
   const [bellOpen, setBellOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const openAlerts = app.alerts.filter((alert) => !alert.acknowledged);
@@ -129,6 +131,7 @@ export function Shell() {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setCursor(0);
         setPalette(true);
       }
     };
@@ -136,14 +139,32 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const results = useMemo(() => {
+  const hits = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const pages = SECTIONS.flatMap((item) => item.tabs).filter((tab) => !q || tab.label.toLowerCase().includes(q)).slice(0, 6);
-    const people = app.users.filter((user) => !user.deleted && (!q || `${user.displayName} ${user.email}`.toLowerCase().includes(q))).slice(0, 5);
-    const groups = app.groups.filter((group) => !q || group.name.toLowerCase().includes(q)).slice(0, 4);
-    const sites = app.sites.filter((site) => !q || site.name.toLowerCase().includes(q)).slice(0, 4);
-    return { pages, people, groups, sites };
+    const pages = SECTIONS.flatMap((item) => item.tabs.map((tab) => ({ id: `page:${tab.to}`, group: "Pages", label: tab.label, hint: item.label, to: tab.to })))
+      .filter((hit) => !q || `${hit.label} ${hit.hint}`.toLowerCase().includes(q))
+      .slice(0, q ? 8 : 7);
+    if (!q) return pages;
+    const people = app.users
+      .filter((user) => !user.deleted && `${user.displayName} ${user.email}`.toLowerCase().includes(q))
+      .slice(0, 6)
+      .map((user) => ({ id: `user:${user.id}`, group: "People", label: user.displayName, hint: user.email, to: `/access/users/${user.id}` }));
+    const groups = app.groups
+      .filter((group) => group.name.toLowerCase().includes(q))
+      .slice(0, 4)
+      .map((group) => ({ id: `group:${group.id}`, group: "Groups", label: group.name, hint: "Group", to: `/access/groups/${group.id}` }));
+    const sites = app.sites
+      .filter((site) => `${site.name} ${site.path}`.toLowerCase().includes(q))
+      .slice(0, 4)
+      .map((site) => ({ id: `site:${site.id}`, group: "Sites", label: site.name, hint: site.path, to: `/access/sites/${site.id}` }));
+    return [...pages, ...people, ...groups, ...sites];
   }, [query, app.users, app.groups, app.sites]);
+  const active = hits.length === 0 ? 0 : Math.min(cursor, hits.length - 1);
+
+  useEffect(() => {
+    if (!palette) return;
+    document.getElementById(`og-hit-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, palette]);
 
   const go = (to: string) => {
     setPalette(false);
@@ -173,8 +194,10 @@ export function Shell() {
           <strong>{page}</strong>
         </nav>
         <div className="og-header-actions">
-          <button type="button" className="og-icon-btn" aria-label="Search" title="Search (Ctrl K)" onClick={() => setPalette(true)}>
+          <button type="button" className="og-search" aria-label="Search" title="Search (Ctrl K)" onClick={() => { setPalette(true); setQuery(""); setCursor(0); }}>
             <MagnifyingGlassIcon width={16} height={16} />
+            <span>Search OneGovern</span>
+            <kbd>Ctrl K</kbd>
           </button>
           <div className="relative">
             <button type="button" className="og-icon-btn" aria-label="Notifications" aria-expanded={bellOpen} onClick={() => { setBellOpen((value) => !value); setAccountOpen(false); }}>
@@ -213,9 +236,9 @@ export function Shell() {
                     </button>
                   ))}
                 </div>
-                <div className="border-b border-line px-4 py-3 text-sm">
-                  <div className="mb-1 text-xs font-semibold text-muted">Appearance</div>
-                  <button className="mr-2" onClick={() => { setAccountOpen(false); app.setTheme(app.theme === "dark" ? "light" : "dark"); }}>{app.theme === "dark" ? "Use light theme" : "Use dark theme"}</button>
+                <div className="border-b border-line py-2 text-sm">
+                  <div className="mb-1 px-4 text-xs font-semibold text-muted">Appearance</div>
+                  <button type="button" className="og-menu-item" onClick={() => { setAccountOpen(false); app.setTheme(app.theme === "dark" ? "light" : "dark"); }}>{app.theme === "dark" ? "Use light theme" : "Use dark theme"}</button>
                 </div>
                 <div className="px-4 py-3 text-sm">
                   <div className="mb-1 text-xs font-semibold text-muted">Preview as</div>
@@ -237,7 +260,7 @@ export function Shell() {
           {SECTIONS.map((item) => (
             <span key={item.id} className="contents">
               {item.id === "settings" && <span className="og-dock-divider" />}
-              <button type="button" className="og-dock-item" data-active={section.id === item.id ? "true" : "false"} title={item.label} onClick={() => navigate(item.to)}>
+              <button type="button" className="og-dock-item" data-active={section.id === item.id ? "true" : "false"} aria-current={section.id === item.id ? "page" : undefined} title={item.label} onClick={() => navigate(item.to)}>
                 <item.icon width={20} height={20} />
                 <span>{item.dock}</span>
               </button>
@@ -255,36 +278,85 @@ export function Shell() {
           </nav>
         )}
         <main className="og-main">
-          <Outlet />
+          <div key={location.pathname} className="og-page">
+            <Outlet />
+          </div>
         </main>
       </div>
-      {app.toast && <div role="status" className="fixed bottom-4 right-4 z-[70] max-w-sm rounded-xl border border-line bg-elev px-4 py-3 text-sm shadow-card">{app.toast}</div>}
+      {app.toast && (
+        <div role="status" className="og-toast">
+          <CheckCircleIcon width={18} height={18} aria-hidden />
+          <span>{app.toast}</span>
+        </div>
+      )}
       {palette && (
-        <div className="fixed inset-0 z-50 grid place-items-start bg-[#071014]/40 px-4 pt-[12vh]" onMouseDown={() => setPalette(false)}>
-          <div className="og-card w-full max-w-xl overflow-hidden" role="dialog" aria-label="Search" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex justify-center bg-[#071014]/50 px-4 pt-[12vh] backdrop-blur-[2px]" onMouseDown={() => setPalette(false)}>
+          <div
+            className="og-palette"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search"
+            onMouseDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setCursor((value) => Math.min(hits.length - 1, (hits.length === 0 ? 0 : Math.min(value, hits.length - 1)) + 1));
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setCursor((value) => Math.max(0, value - 1));
+              } else if (event.key === "Enter" && hits[active]) {
+                event.preventDefault();
+                go(hits[active].to);
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setPalette(false);
+              }
+            }}
+          >
             <div className="flex items-center gap-2 border-b border-line px-3">
               <MagnifyingGlassIcon width={16} height={16} className="text-muted" />
-              <input autoFocus className="h-12 w-full bg-transparent text-sm outline-none" placeholder="Search people, sites, groups and pages" value={query} onChange={(event) => setQuery(event.target.value)} />
+              <input
+                autoFocus
+                aria-label="Search"
+                className="h-12 w-full bg-transparent text-sm outline-none"
+                placeholder="Search people, sites, groups and pages"
+                value={query}
+                onChange={(event) => { setQuery(event.target.value); setCursor(0); }}
+              />
+              <kbd className="rounded-md bg-sunken px-1.5 py-0.5 text-[10px] font-semibold text-muted">Esc</kbd>
             </div>
-            <div className="max-h-[60vh] overflow-auto p-2">
-              {results.pages.map((tab) => (
-                <button key={tab.to} className="flex w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-sunken" onClick={() => go(tab.to)}>{tab.label}</button>
-              ))}
-              {results.people.map((person) => (
-                <button key={person.id} className="block w-full rounded-lg px-2 py-2 text-left hover:bg-sunken" onClick={() => go(`/access/users/${person.id}`)}>
-                  <span className="text-sm">{person.displayName}</span>
-                  <span className="block text-xs text-muted">{person.email}</span>
-                </button>
-              ))}
-              {results.groups.map((group) => (
-                <button key={group.id} className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-sunken" onClick={() => go(`/access/groups/${group.id}`)}>{group.name}</button>
-              ))}
-              {results.sites.map((site) => (
-                <button key={site.id} className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-sunken" onClick={() => go(`/access/sites/${site.id}`)}>{site.name}</button>
-              ))}
-              {query && results.pages.length + results.people.length + results.groups.length + results.sites.length === 0 && (
-                <p className="px-2 py-6 text-center text-sm text-muted">Nothing matches “{query}”.</p>
+            <div className="max-h-[60vh] overflow-auto p-2" role="listbox" aria-label="Search results">
+              {hits.map((hit, index) => {
+                const showGroup = index === 0 || hits[index - 1].group !== hit.group;
+                return (
+                  <div key={hit.id}>
+                    {showGroup && <div className="px-2 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.08em] text-faint">{hit.group}</div>}
+                    <button
+                      id={`og-hit-${index}`}
+                      type="button"
+                      role="option"
+                      aria-selected={index === active}
+                      className="og-hit flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left"
+                      data-active={index === active ? "true" : "false"}
+                      onMouseEnter={() => setCursor(index)}
+                      onClick={() => go(hit.to)}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{hit.label}</span>
+                        {hit.hint && <span className="block truncate text-xs text-muted">{hit.hint}</span>}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+              {hits.length === 0 && (
+                <p className="px-2 py-8 text-center text-sm text-muted">Nothing matches “{query}”.</p>
               )}
+            </div>
+            <div className="flex items-center gap-3 border-t border-line px-3 py-2 text-[11px] text-faint">
+              <span>↑↓ move</span>
+              <span>Enter open</span>
+              <span>Esc close</span>
             </div>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpDownIcon, ChevronUpIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Link } from "react-router-dom";
 import { classifyFile, countsAsCold, fileBreakdown, COLD_DEFINITION, INACTIVE_FILE_DEFINITION, NEVER_DEFINITION } from "@/data/metrics";
 import type { ActivityClass, FileSummary } from "@/data/types";
@@ -121,10 +122,12 @@ export function DangerZone({ title = "Danger zone", children }: { title?: string
 
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center px-6 py-14 text-center">
-      <div className="grid h-12 w-12 place-items-center rounded-full bg-sunken text-lg text-muted">○</div>
+    <div className="flex flex-col items-center px-6 py-16 text-center">
+      <div className="grid h-12 w-12 place-items-center rounded-full bg-sunken text-brand">
+        <MagnifyingGlassIcon width={22} height={22} aria-hidden />
+      </div>
       <h3 className="mt-3 text-sm font-semibold">{title}</h3>
-      <p className="mt-1 max-w-md text-sm text-muted">{body}</p>
+      <p className="mt-1 max-w-md text-sm leading-6 text-muted">{body}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -133,7 +136,7 @@ export function EmptyState({ title, body, action }: { title: string; body: strin
 export function ErrorState({ title, body, onRetry }: { title: string; body: string; onRetry?: () => void }) {
   return (
     <div className="rounded-xl border border-[var(--bad)]/35 bg-[var(--bad-soft)] px-4 py-4" role="alert">
-      <h3 className="text-sm font-semibold text-[var(--bad)]">{title}</h3>
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--bad)]"><ExclamationTriangleIcon width={16} height={16} aria-hidden />{title}</h3>
       <p className="mt-1 text-sm text-muted">{body}</p>
       {onRetry && (
         <Button className="mt-3" variant="danger" onClick={onRetry}>
@@ -147,15 +150,16 @@ export function ErrorState({ title, body, onRetry }: { title: string; body: stri
 export function PageSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-live="polite">
-      <div className="h-4 w-40 animate-pulse rounded bg-sunken" />
-      <div className="h-8 w-72 animate-pulse rounded bg-sunken" />
-      <div className="h-4 w-full max-w-xl animate-pulse rounded bg-sunken" />
+      <span className="sr-only">Loading</span>
+      <div className="og-skel h-3 w-28 rounded" />
+      <div className="og-skel h-9 w-64 rounded-lg" />
+      <div className="og-skel h-4 w-full max-w-xl rounded" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="h-32 animate-pulse rounded-xl bg-sunken" />
+          <div key={index} className="og-skel h-36 rounded-xl" />
         ))}
       </div>
-      <div className="h-72 animate-pulse rounded-xl bg-sunken" />
+      <div className="og-skel h-72 rounded-xl" />
     </div>
   );
 }
@@ -181,12 +185,12 @@ export function Dialog({ open, title, children, onClose }: { open: boolean; titl
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#071014]/50 p-4" onMouseDown={onClose}>
-      <div className="og-card max-h-[85vh] w-full max-w-lg overflow-auto p-5" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-[#071014]/55 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+      <div className="og-card max-h-[85vh] w-full max-w-lg overflow-auto p-5" role="dialog" aria-modal="true" aria-labelledby="og-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button className="text-sm text-muted" onClick={onClose} aria-label="Close">
-            Close
+          <h2 id="og-dialog-title" className="text-lg font-semibold tracking-tight">{title}</h2>
+          <button className="og-icon-btn" onClick={onClose} aria-label="Close" type="button">
+            <XMarkIcon width={16} height={16} />
           </button>
         </div>
         <div className="mt-3">{children}</div>
@@ -314,35 +318,60 @@ export function DataTable<T>({
       {rows.length === 0 ? (
         <EmptyState title={`No ${noun}`} body="Nothing matches this filter. Clear the search or choose another category." />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-left text-[12px]">
-            <thead className="bg-sunken text-[10px] font-semibold uppercase tracking-normal text-muted">
+        <div className="og-table-scroll">
+          <table className="og-table">
+            <thead>
               <tr>
-                {columns.map((column) => (
-                  <th key={column.id} className={cn("px-3 py-2 font-medium", column.className)}>
-                    {column.sort ? (
-                      <button
-                        className="inline-flex items-center gap-1 uppercase"
-                        onClick={() => setSort((current) => ({ id: column.id, dir: current?.id === column.id && current.dir === "asc" ? "desc" : "asc" }))}
-                      >
-                        {column.header}
-                        <span aria-hidden>{sort?.id === column.id ? (sort.dir === "asc" ? "↑" : "↓") : ""}</span>
-                      </button>
-                    ) : column.header}
-                  </th>
-                ))}
+                {columns.map((column) => {
+                  const active = sort?.id === column.id;
+                  return (
+                    <th key={column.id} scope="col" aria-sort={column.sort ? (active ? (sort?.dir === "asc" ? "ascending" : "descending") : "none") : undefined} className={column.className}>
+                      {column.sort ? (
+                        <button
+                          type="button"
+                          className="og-sort"
+                          data-active={active ? "true" : "false"}
+                          aria-label={`Sort by ${column.header}`}
+                          onClick={() => setSort((current) => ({ id: column.id, dir: current?.id === column.id && current.dir === "asc" ? "desc" : "asc" }))}
+                        >
+                          {column.header}
+                          {active && sort?.dir === "asc" ? <ChevronUpIcon width={12} height={12} aria-hidden /> : active ? <ChevronDownIcon width={12} height={12} aria-hidden /> : <ChevronUpDownIcon width={12} height={12} aria-hidden />}
+                        </button>
+                      ) : column.header}
+                    </th>
+                  );
+                })}
+                {onRow && <th scope="col" className="w-10"><span className="sr-only">Open</span></th>}
               </tr>
             </thead>
             <tbody>
               {visible.map((row) => (
                 <tr
                   key={rowKey(row)}
-                  className={cn("border-t border-line", onRow && "cursor-pointer hover:bg-sunken/70")}
-                  onClick={onRow ? () => onRow(row) : undefined}
+                  className={cn(onRow && "cursor-pointer")}
+                  tabIndex={onRow ? 0 : undefined}
+                  role={onRow ? "button" : undefined}
+                  onClick={onRow ? (event) => {
+                    const target = event.target as HTMLElement;
+                    if (target.closest("a, button")) return;
+                    onRow(row);
+                  } : undefined}
+                  onKeyDown={onRow ? (event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onRow(row);
+                    }
+                  } : undefined}
                 >
                   {columns.map((column) => (
-                    <td key={column.id} className={cn("px-3 py-2.5 align-middle", column.className)}>{column.cell(row)}</td>
+                    <td key={column.id} className={column.className}>{column.cell(row)}</td>
                   ))}
+                  {onRow && (
+                    <td className="w-10 text-faint">
+                      <ChevronRightIcon width={16} height={16} aria-hidden />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -350,11 +379,11 @@ export function DataTable<T>({
         </div>
       )}
       {rows.length > 0 && (
-        <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-2 text-sm">
+        <nav className="flex items-center justify-end gap-2 border-t border-line px-4 py-2" aria-label="Pagination">
           <Button variant="ghost" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Previous</Button>
           <span className="tabular text-xs text-muted">Page {safePage + 1} of {pages}</span>
           <Button variant="ghost" disabled={safePage >= pages - 1} onClick={() => setPage(safePage + 1)}>Next</Button>
-        </div>
+        </nav>
       )}
     </div>
   );
@@ -418,6 +447,7 @@ export function ScoreRing({ value }: { value: number }) {
     <svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label={`Governance score ${value} out of 100`}>
       <circle cx="70" cy="70" r={radius} fill="none" stroke="var(--line)" strokeWidth="10" />
       <circle
+        className="og-score-arc"
         cx="70"
         cy="70"
         r={radius}
@@ -428,6 +458,7 @@ export function ScoreRing({ value }: { value: number }) {
         strokeDasharray={circ}
         strokeDashoffset={circ - (value / 100) * circ}
         transform="rotate(-90 70 70)"
+        style={{ transition: "stroke-dashoffset 700ms cubic-bezier(.2,.7,.2,1)" }}
       />
       <text x="70" y="66" textAnchor="middle" fontSize="32" fontWeight="650" fill="var(--ink)">{value}</text>
       <text x="70" y="86" textAnchor="middle" fontSize="11" fill="var(--muted)">out of 100</text>
@@ -438,8 +469,8 @@ export function ScoreRing({ value }: { value: number }) {
 export function BarMeter({ value, tone = "brand" }: { value: number; tone?: "brand" | "warn" | "bad" | "good" }) {
   const color = { brand: "var(--brand-btn)", warn: "var(--warn)", bad: "var(--bad)", good: "var(--good)" }[tone];
   return (
-    <div className="h-1.5 overflow-hidden rounded-full bg-sunken">
-      <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: color }} />
+    <div className="h-1.5 overflow-hidden rounded-full bg-sunken" role="meter" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: color, transition: "width 500ms cubic-bezier(.2,.7,.2,1)" }} />
     </div>
   );
 }

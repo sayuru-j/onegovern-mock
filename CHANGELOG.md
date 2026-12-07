@@ -1,0 +1,17 @@
+# Changelog
+
+## Unreleased
+
+### Routing
+- Added a Vercel rewrite so every path, including a refresh of `/access` or `/access/users`, serves the app. Existing files such as hashed assets are still served directly.
+
+### Craft
+- Sharpened type, spacing, elevation, and focus treatment while keeping the OneGovern teal, Manrope, three-bar mark, floating dock, and section tabs.
+- Rebuilt tables with sticky headers, a visible sort affordance, row hover, a keyboard-openable row, and clearer pagination.
+- Gave charts a filled series, a readable tooltip, and theme-aware grid lines in light and dark.
+- Replaced the empty-state glyph and the flat skeleton with an icon, a shimmer, and a clearer error panel.
+- Added motion on pages, menus, dialogs, and toasts, and turned it off when `prefers-reduced-motion` is set.
+- Rebuilt the command palette with grouped results, keyboard movement, and a header search field.
+- Matched dark mode elevation, menus, charts, and focus rings to the light theme.
+- Tightened the shell at 1280px and on tablet, including the dock, tabs, and page padding.
+- Set focus rings, `aria-sort`, dialog labeling, and accent-colored controls so keyboard use is visible.

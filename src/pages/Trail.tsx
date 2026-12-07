@@ -19,7 +19,7 @@ export function TrailPage() {
   const [applied, setApplied] = useState({ from: RANGE_START, to: RANGE_END, query: "", actor: params.get("actor") ?? "", site: params.get("site") ?? "" });
   const [groupDays, setGroupDays] = useState(true);
   const [objectName, setObjectName] = useState(app.tenant.events.find((event) => event.category === "permission")?.objectName ?? "");
-  const permissionEvents = app.tenant.events.filter((event) => event.category === "permission");
+  const permissionEvents = [...app.trail, ...app.tenant.events].filter((event) => event.category === "permission");
   const filtered = useMemo(() => permissionEvents.filter((event) => inRange(event, applied.from, applied.to) && (!applied.actor || event.actorId === applied.actor) && (!applied.site || event.siteId === applied.site) && `${event.operation} ${event.actorName} ${event.objectName} ${event.siteName}`.toLowerCase().includes(applied.query.toLowerCase())), [permissionEvents, applied]);
   const objectEvents = permissionEvents.filter((event) => event.objectName.toLowerCase().includes(objectName.trim().toLowerCase()));
   if (loading) return <PageSkeleton />;

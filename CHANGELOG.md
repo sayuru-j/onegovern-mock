@@ -5,6 +5,10 @@
 ### Routing
 - Added a Vercel rewrite so every path, including a refresh of `/access` or `/access/users`, serves the app. Existing files such as hashed assets are still served directly.
 
+### Mirror
+- Rebuilt Mirror as a guided copy: searchable source and target pickers, a side-by-side access diff, include or exclude, Mirror / Add-only / Replace, a risk preview, justification and schedule, then a per-item run with undo and a Trail entry.
+- Run history stays a compact tenant table. Templates stay saved profiles. A finished job raises a toast and a notification. Empty, loading, label-connector error and partial-failure states are covered.
+
 ### Fixes
 - Density and save-view controls are icons with tooltips and names, aligned with the other toolbar buttons.
 - Dark-mode captures now follow the theme toggle. Fullscreen, directories, the notification panel, toasts, the column chooser and the save-view dialog use the same dark surfaces.

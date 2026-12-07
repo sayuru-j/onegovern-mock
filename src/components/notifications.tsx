@@ -66,7 +66,7 @@ export function NotificationCenter() {
       detail: alert.detail,
       at: alert.at,
       severity: alert.severity,
-      category: RULE_CATEGORY[alert.ruleId] ?? "security",
+      category: alert.title.toLowerCase().includes("mirror") ? "sweep" : (RULE_CATEGORY[alert.ruleId] ?? "security"),
       href: alert.href,
       unread: !alert.acknowledged,
     }));

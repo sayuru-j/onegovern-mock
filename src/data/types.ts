@@ -241,8 +241,8 @@ export interface MirrorRun {
   at: string;
   source: string;
   targets: string[];
-  mode: "apply" | "dry-run";
-  outcome: "Succeeded" | "Dry run" | "Failed";
+  mode: "apply" | "dry-run" | "add-only" | "replace";
+  outcome: "Succeeded" | "Dry run" | "Failed" | "Partial" | "Rolled back" | "Scheduled";
   grants: number;
   actor: string;
 }

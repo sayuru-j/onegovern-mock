@@ -5,6 +5,7 @@ import type {
   AlertItem,
   AlertRule,
   AppRole,
+  AuditEvent,
   Campaign,
   Connector,
   ExposureItem,
@@ -38,6 +39,7 @@ interface Store {
   alertRules: AlertRule[];
   exposure: ExposureItem[];
   mirrorRuns: MirrorRun[];
+  trail: AuditEvent[];
   reportRuns: ReportRun[];
   connectors: Connector[];
   liveRemoval: boolean;
@@ -86,7 +88,8 @@ interface AppValue extends Store {
   setSiteSharing: (siteId: string, sharing: Site["sharing"]) => void;
   grantSiteAccess: (siteId: string, userId: string) => void;
   assignOwner: (siteId: string, userId: string) => void;
-  applyMirror: (run: MirrorRun) => void;
+  applyMirror: (run: MirrorRun, trailEvent?: AuditEvent) => void;
+  undoMirror: (id: string) => void;
   togglePolicy: (id: string) => void;
   decideReview: (campaignId: string, itemId: string, decision: "approve" | "revoke") => void;
   setRequestStatus: (id: string, status: ProvRequest["status"]) => void;
@@ -134,6 +137,7 @@ function snapshot(tenant: Tenant): Store {
     alertRules: structuredClone(tenant.alertRules),
     exposure: structuredClone(tenant.exposure),
     mirrorRuns: structuredClone(tenant.mirrorRuns),
+    trail: [],
     reportRuns: structuredClone(tenant.reportRuns),
     connectors: structuredClone(tenant.connectors),
     liveRemoval: false,
@@ -292,7 +296,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
             };
           }),
         })),
-      applyMirror: (run) => setStore((current) => ({ ...current, mirrorRuns: [run, ...current.mirrorRuns] })),
+      applyMirror: (run, trailEvent) => setStore((current) => ({
+        ...current,
+        mirrorRuns: [run, ...current.mirrorRuns.filter((item) => item.id !== run.id)],
+        trail: trailEvent ? [trailEvent, ...current.trail] : current.trail,
+        alerts: [{
+          id: `al-${run.id}`,
+          ruleId: "ar-preview",
+          title: run.outcome === "Rolled back" ? "Mirror rolled back" : `Mirror ${run.outcome.toLowerCase()}`,
+          detail: `${run.source} → ${run.targets.join(", ")}. ${run.grants} grants. ${run.mode}.`,
+          at: run.at,
+          severity: run.outcome === "Failed" || run.outcome === "Partial" ? "High" : "Medium",
+          href: "/access/mirror",
+          acknowledged: false,
+        }, ...current.alerts.filter((alert) => alert.id !== `al-${run.id}`)],
+      })),
+      undoMirror: (id) => setStore((current) => {
+        const run = current.mirrorRuns.find((item) => item.id === id);
+        if (!run) return current;
+        const at = NOW;
+        return {
+          ...current,
+          mirrorRuns: current.mirrorRuns.map((item) => (item.id === id ? { ...item, outcome: "Rolled back" } : item)),
+          trail: [{
+            id: `ev-undo-${id}`,
+            at,
+            operation: "Rolled back mirror",
+            category: "permission",
+            actorId: null,
+            actorName: "You",
+            objectName: run.source,
+            objectNote: run.targets.join(", "),
+            siteId: null,
+            siteName: "Tenant",
+            detail: `Undo of mirror ${id}.`,
+          }, ...current.trail],
+          alerts: [{
+            id: `al-undo-${id}`,
+            ruleId: "ar-preview",
+            title: "Mirror rolled back",
+            detail: `${run.source} was restored for ${run.targets.join(", ")}.`,
+            at,
+            severity: "Medium",
+            href: "/access/trail",
+            acknowledged: false,
+          }, ...current.alerts],
+        };
+      }),
       togglePolicy: (id) => setStore((current) => ({ ...current, policies: current.policies.map((policy) => (policy.id === id ? { ...policy, enabled: !policy.enabled } : policy)) })),
       decideReview: (campaignId, itemId, decision) =>
         setStore((current) => ({

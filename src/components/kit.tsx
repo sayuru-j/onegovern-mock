@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowsPointingInIcon, ArrowsPointingOutIcon, ChevronDownIcon, ChevronUpDownIcon, ChevronUpIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, ViewColumnsIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowsPointingInIcon, ArrowsPointingOutIcon, Bars2Icon, Bars3Icon, BookmarkIcon, ChevronDownIcon, ChevronUpDownIcon, ChevronUpIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, ViewColumnsIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Link } from "react-router-dom";
 import { classifyFile, countsAsCold, fileBreakdown, COLD_DEFINITION, INACTIVE_FILE_DEFINITION, NEVER_DEFINITION } from "@/data/metrics";
 import type { ActivityClass, FileSummary } from "@/data/types";
@@ -376,7 +376,7 @@ export function DataTable<T>({
     onSelectedChange(next);
   };
   const card = (
-    <div className={cn("og-card overflow-hidden", fullscreen && "og-fullscreen-card")}>
+    <div className={cn("og-card relative overflow-hidden", fullscreen && "og-fullscreen-card")}>
       <div className="og-dir-toolbar">
         {toolbar ?? <strong className="text-[13px]" data-testid="table-total">{formatNumber(rows.length)} {noun}</strong>}
         {tools && (
@@ -384,8 +384,8 @@ export function DataTable<T>({
             <button type="button" className="og-icon-tool" aria-expanded={columnsOpen} aria-label="Choose columns" title="Choose columns" onClick={() => setColumnsOpen((value) => !value)}>
               <ViewColumnsIcon width={16} height={16} />
             </button>
-            <button type="button" className="og-icon-tool" data-active={density === "comfortable" ? "true" : "false"} aria-pressed={density === "comfortable"} aria-label={density === "compact" ? "Comfortable density" : "Compact density"} title={density === "compact" ? "Comfortable density" : "Compact density"} onClick={() => setDensity((value) => (value === "compact" ? "comfortable" : "compact"))}>
-              <span className="text-[10px] font-bold">{density === "compact" ? "C" : "W"}</span>
+            <button type="button" className="og-icon-tool" data-active={density === "comfortable" ? "true" : "false"} aria-pressed={density === "comfortable"} aria-label={density === "compact" ? "Use comfortable density" : "Use compact density"} title={density === "compact" ? "Use comfortable density" : "Use compact density"} onClick={() => setDensity((value) => (value === "compact" ? "comfortable" : "compact"))}>
+              {density === "compact" ? <Bars2Icon width={16} height={16} aria-hidden /> : <Bars3Icon width={16} height={16} aria-hidden />}
             </button>
             <button type="button" className="og-icon-tool" data-active={fullscreen ? "true" : "false"} aria-pressed={fullscreen} aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"} title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"} onClick={() => setFullscreen((value) => !value)}>
               {fullscreen ? <ArrowsPointingInIcon width={16} height={16} /> : <ArrowsPointingOutIcon width={16} height={16} />}
@@ -601,7 +601,7 @@ export function SavedViews({
         {views.map((view) => <option key={view.name} value={view.name}>{view.name}</option>)}
       </select>
       <button type="button" className="og-icon-tool" aria-label="Save view" title="Save view" onClick={() => setOpen(true)}>
-        <span className="text-[11px] font-bold">Save</span>
+        <BookmarkIcon width={16} height={16} aria-hidden />
       </button>
       <Dialog open={open} title="Save view" onClose={() => setOpen(false)}>
         <p className="text-sm text-muted">Saves the current category and search for this directory on this browser.</p>

@@ -410,7 +410,7 @@ body.og-fs #root { visibility: hidden; }
 .og-fullscreen-card { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .og-fullscreen .og-table-scroll { max-height: none; flex: 1; }
 .og-table[data-density="comfortable"] th, .og-table[data-density="comfortable"] td { padding: 11px 12px; }
-.og-col-panel { border-top: 1px solid var(--line); background: var(--bg-sunken); padding: 12px; }
+.og-col-panel { position: absolute; top: 52px; right: 10px; z-index: 6; width: min(280px, calc(100% - 20px)); border: 1px solid var(--line); border-radius: 12px; background: var(--bg-elev); padding: 12px; box-shadow: var(--shadow); }
 .og-palette {
   width: min(640px, calc(100vw - 32px));
   overflow: hidden;
@@ -545,6 +545,7 @@ body.og-fs #root { visibility: hidden; }
   display: grid;
   width: 32px;
   height: 32px;
+  flex: none;
   place-items: center;
   border: 1px solid transparent;
   border-radius: 8px;

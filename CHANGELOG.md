@@ -5,6 +5,10 @@
 ### Routing
 - Added a Vercel rewrite so every path, including a refresh of `/access` or `/access/users`, serves the app. Existing files such as hashed assets are still served directly.
 
+### Fixes
+- Density and save-view controls are icons with tooltips and names, aligned with the other toolbar buttons.
+- Dark-mode captures now follow the theme toggle. Fullscreen, directories, the notification panel, toasts, the column chooser and the save-view dialog use the same dark surfaces.
+
 ### Notifications and directory tools
 - Rebuilt the bell into a notification drawer: unread badge, filter tabs, day groups, severity, relative time, mark read, mark all read, deep links, and the source empty state.
 - Toasts stack in one corner, with success, info, warning and danger variants, an action such as Undo or View, a dismiss control, an auto-dismiss bar, and pause on hover.

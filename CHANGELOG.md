@@ -5,6 +5,12 @@
 ### Routing
 - Added a Vercel rewrite so every path, including a refresh of `/access` or `/access/users`, serves the app. Existing files such as hashed assets are still served directly.
 
+### Notifications and directory tools
+- Rebuilt the bell into a notification drawer: unread badge, filter tabs, day groups, severity, relative time, mark read, mark all read, deep links, and the source empty state.
+- Toasts stack in one corner, with success, info, warning and danger variants, an action such as Undo or View, a dismiss control, an auto-dismiss bar, and pause on hover.
+- Users, Groups and Sites can fill the viewport from the toolbar. Esc or the same control exits. The toolbar, filters, selection and pager stay.
+- Carried over a column chooser, compact/comfortable density, saved views, CSV export on Groups and Sites, and a header tenant switcher.
+
 ### Directories
 - Matched the original Users, Groups, and Sites directories: one-line rows, a toolbar inside the table, a filtered total, column filters, page-level selection, a manage side panel, a right-click menu, and a detail drawer that still opens the full page.
 - Clickable summary chips replace the tall KPI cards and drive the same category filters. Counts, guest emails, “Not mail-enabled”, and the shared last-modified time are unchanged.

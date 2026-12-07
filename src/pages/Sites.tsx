@@ -4,9 +4,9 @@ import { BuildingOffice2Icon, ClipboardDocumentIcon, MagnifyingGlassIcon } from 
 import { useApp } from "@/context/AppContext";
 import { siteKindLabel } from "@/data/metrics";
 import type { SharingMode, Site, SiteKind } from "@/data/types";
-import { SHARING_LABEL, formatStorage, formatWhen, siteHref } from "@/lib/format";
+import { SHARING_LABEL, downloadCsv, formatStorage, formatWhen, siteHref } from "@/lib/format";
 import { blockedReason } from "@/components/shell";
-import { Badge, Button, ConfirmDialog, DangerZone, DataTable, DetailDrawer, Dialog, EmptyState, Kpi, PageHeader, PageSkeleton, useViewLoad } from "@/components/kit";
+import { Badge, Button, ConfirmDialog, DangerZone, DataTable, DetailDrawer, Dialog, EmptyState, Kpi, PageHeader, PageSkeleton, SavedViews, useViewLoad } from "@/components/kit";
 
 export function SitesPage() {
   const app = useApp();
@@ -50,6 +50,7 @@ export function SitesPage() {
           selectable
           selected={selected}
           onSelectedChange={setSelected}
+          tools
           onRow={openSite}
           rowMenu={(site) => [
             { id: "open", label: "Open", onSelect: () => openSite(site) },
@@ -58,6 +59,7 @@ export function SitesPage() {
           ]}
           toolbar={
             <>
+              <SavedViews scope="sites" current={{ category: kind, query }} onApply={(next) => { setKind(next.category as "all" | SiteKind); setQuery(next.query); }} />
               <select className="og-input h-8 max-w-[180px]" aria-label="Site type" value={kind} onChange={(event) => setKind(event.target.value as "all" | SiteKind)}>
                 <option value="all">All sites</option>
                 <option value="team">Teams</option>
@@ -70,6 +72,7 @@ export function SitesPage() {
                 <input className="og-input" placeholder="Search by name or path" value={query} onChange={(event) => setQuery(event.target.value)} />
               </label>
               <span className="og-total" data-testid="table-total">{rows.length} sites</span>
+              <Button className="h-8" onClick={() => { const list = picked.length ? picked : rows; downloadCsv("sites.csv", [["Name", "Path", "Storage", "Sharing"], ...list.map((site) => [site.name, site.path, formatStorage(site.storageGb), SHARING_LABEL[site.sharing]])]); app.notify({ message: "CSV downloaded.", variant: "success", actionLabel: "View", onAction: () => navigate("/data/storage") }); }}>CSV</Button>
               <button type="button" className="og-icon-tool" aria-label="Copy" title={picked.length ? "Copy selected rows" : "Copy filtered rows"} onClick={() => { const list = picked.length ? picked : rows; void navigator.clipboard?.writeText(list.map((site) => site.name).join("\n")); app.notify(`Copied ${list.length} ${picked.length ? "selected" : "filtered"}`); }}>
                 <ClipboardDocumentIcon width={16} height={16} />
               </button>

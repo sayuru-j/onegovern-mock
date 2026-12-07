@@ -6,7 +6,7 @@ import { daysBetween, personInactive, userStats } from "@/data/metrics";
 import type { User } from "@/data/types";
 import { downloadCsv, downloadHtmlReport, formatGb, formatWhen, initials } from "@/lib/format";
 import { blockedReason } from "@/components/shell";
-import { Avatar, Badge, Button, ConfirmDialog, DangerZone, DataTable, DetailDrawer, Dialog, EmptyState, PageHeader, PageSkeleton, useViewLoad } from "@/components/kit";
+import { Avatar, Badge, Button, ConfirmDialog, DangerZone, DataTable, DetailDrawer, Dialog, EmptyState, PageHeader, PageSkeleton, SavedViews, useViewLoad } from "@/components/kit";
 
 const CATEGORIES: { id: string; label: string }[] = [
   { id: "all", label: "All" },
@@ -106,6 +106,7 @@ export function UsersPage() {
           selectable
           selected={selected}
           onSelectedChange={setSelected}
+          tools
           onRow={openUser}
           rowMenu={(user) => [
             { id: "open", label: "Open", onSelect: () => openUser(user) },
@@ -115,6 +116,7 @@ export function UsersPage() {
           ]}
           toolbar={
             <>
+              <SavedViews scope="users" current={{ category, query }} onApply={(next) => { setCategory(next.category); setQuery(next.query); }} />
               <select className="og-input h-8 max-w-[180px]" value={category} onChange={(event) => setCategory(event.target.value)} aria-label="User category">
                 {CATEGORIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
               </select>
@@ -181,7 +183,13 @@ export function UsersPage() {
         confirmLabel={one?.signIn === "blocked" ? "Allow sign-in" : "Block sign-in"}
         requireText="BLOCK"
         onClose={() => setConfirm(null)}
-        onConfirm={() => { if (one) { app.blockUser(one.id); app.notify(one.signIn === "blocked" ? "Sign-in allowed." : "Sign-in blocked."); } }}
+        onConfirm={() => {
+          if (!one) return;
+          const id = one.id;
+          const blocked = one.signIn === "blocked";
+          app.blockUser(id);
+          app.notify({ message: blocked ? "Sign-in allowed." : "Sign-in blocked.", variant: blocked ? "success" : "warning", actionLabel: "Undo", onAction: () => app.blockUser(id) });
+        }}
       />
       <Dialog open={scheduleOpen} title="Schedule this user list" onClose={() => setScheduleOpen(false)}>
         <p className="text-sm text-muted">The current filter is saved with the schedule. Delivery uses the notification channels in Settings.</p>

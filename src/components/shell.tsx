@@ -6,6 +6,7 @@ import {
   BuildingOffice2Icon,
   ChartPieIcon,
   ClipboardDocumentCheckIcon,
+  ChevronDownIcon,
   ClockIcon,
   Cog6ToothIcon,
   DocumentChartBarIcon,
@@ -26,7 +27,6 @@ import {
 } from "@heroicons/react/24/outline";
 import {
   BellIcon,
-  CheckCircleIcon,
   CircleStackIcon,
   ClipboardDocumentCheckIcon as ClipboardSolidIcon,
   Cog6ToothIcon as CogSolidIcon,
@@ -36,6 +36,8 @@ import {
 } from "@heroicons/react/24/solid";
 import { TENANT_CHOICES, useApp } from "@/context/AppContext";
 import { cn } from "@/lib/cn";
+import { NotificationCenter } from "@/components/notifications";
+import { Toaster } from "@/components/toaster";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 type Tab = { to: string; label: string; icon: Icon; end?: boolean };
@@ -118,13 +120,12 @@ export function Shell() {
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
-  const [bellOpen, setBellOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const openAlerts = app.alerts.filter((alert) => !alert.acknowledged);
+  const [tenantOpen, setTenantOpen] = useState(false);
 
   useEffect(() => {
-    setBellOpen(false);
     setAccountOpen(false);
+    setTenantOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -194,31 +195,29 @@ export function Shell() {
           <strong>{page}</strong>
         </nav>
         <div className="og-header-actions">
+          <div className="relative">
+            <button type="button" className="og-tenant" aria-expanded={tenantOpen} aria-haspopup="menu" onClick={() => { setTenantOpen((value) => !value); setAccountOpen(false); }}>
+              <span>{app.tenant.name}</span>
+              <ChevronDownIcon width={14} height={14} aria-hidden />
+            </button>
+            {tenantOpen && (
+              <div className="og-menu" role="menu" aria-label="Switch tenant">
+                {TENANT_CHOICES.map((choice) => (
+                  <button key={choice.id} type="button" role="menuitem" className="og-menu-item" aria-checked={choice.id === app.tenantId} onClick={() => { app.setTenantId(choice.id); setTenantOpen(false); }}>
+                    {choice.name}{choice.id === app.tenantId ? " · current" : ""}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button type="button" className="og-search" aria-label="Search" title="Search (Ctrl K)" onClick={() => { setPalette(true); setQuery(""); setCursor(0); }}>
             <MagnifyingGlassIcon width={16} height={16} />
             <span>Search OneGovern</span>
             <kbd>Ctrl K</kbd>
           </button>
+          <NotificationCenter />
           <div className="relative">
-            <button type="button" className="og-icon-btn" aria-label="Notifications" aria-expanded={bellOpen} onClick={() => { setBellOpen((value) => !value); setAccountOpen(false); }}>
-              <BellIcon width={16} height={16} />
-            </button>
-            {openAlerts.length > 0 && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--bad)] px-1 text-[10px] text-white">{openAlerts.length}</span>}
-            {bellOpen && (
-              <div className="og-menu" role="dialog" aria-label="Notifications">
-                <div className="border-b border-line px-4 py-3 text-sm font-semibold">Notifications</div>
-                {app.alerts.slice(0, 5).map((alert) => (
-                  <button key={alert.id} className="block w-full px-4 py-2 text-left text-sm hover:bg-sunken" onClick={() => { setBellOpen(false); navigate(alert.href); }}>
-                    <span className="font-medium">{alert.title}</span>
-                    <span className="block text-xs text-muted">{alert.acknowledged ? "Acknowledged" : alert.severity}</span>
-                  </button>
-                ))}
-                {app.alerts.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">You're all caught up.</p>}
-              </div>
-            )}
-          </div>
-          <div className="relative">
-            <button type="button" className="og-avatar" aria-label={`Account menu for ${app.actor.displayName}`} aria-expanded={accountOpen} onClick={() => { setAccountOpen((value) => !value); setBellOpen(false); }}>
+            <button type="button" className="og-avatar" aria-label={`Account menu for ${app.actor.displayName}`} aria-expanded={accountOpen} onClick={() => { setAccountOpen((value) => !value); setTenantOpen(false); }}>
               {app.actor.displayName.split(" ").slice(0, 2).map((part) => part[0]).join("")}
             </button>
             {accountOpen && (
@@ -283,12 +282,7 @@ export function Shell() {
           </div>
         </main>
       </div>
-      {app.toast && (
-        <div role="status" className="og-toast">
-          <CheckCircleIcon width={18} height={18} aria-hidden />
-          <span>{app.toast}</span>
-        </div>
-      )}
+      <Toaster toasts={app.toasts} onDismiss={app.dismissToast} />
       {palette && (
         <div className="fixed inset-0 z-50 flex justify-center bg-[#071014]/50 px-4 pt-[12vh] backdrop-blur-[2px]" onMouseDown={() => setPalette(false)}>
           <div

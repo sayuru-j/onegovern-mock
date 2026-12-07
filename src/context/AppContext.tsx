@@ -70,8 +70,10 @@ interface AppValue extends Store {
   setNotifications: (next: Partial<Notifications>) => void;
   hiddenKpis: string[];
   toggleKpi: (id: string) => void;
-  toast: string | null;
-  notify: (message: string) => void;
+  toasts: ToastRecord[];
+  notify: (message: string | ToastInput) => void;
+  dismissToast: (id: string) => void;
+  markAllAlertsRead: () => void;
   actor: User;
   can: (action: Action) => boolean;
   blockUser: (id: string) => void;
@@ -103,6 +105,21 @@ interface AppValue extends Store {
 }
 
 const AppContext = createContext<AppValue | null>(null);
+
+export interface ToastInput {
+  message: string;
+  variant?: "success" | "info" | "warning" | "danger";
+  actionLabel?: string;
+  onAction?: () => void;
+  duration?: number;
+}
+
+export interface ToastRecord extends Required<Pick<ToastInput, "message" | "variant">> {
+  id: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  duration: number;
+}
 
 function snapshot(tenant: Tenant): Store {
   return {
@@ -145,19 +162,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [notifications, setNotificationsState] = useState<Notifications>({ email: true, teams: true, digest: "weekly", risk: true, reviews: true });
   const [hiddenKpis, setHiddenKpis] = useState<string[]>([]);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastRecord[]>([]);
   const [store, setStore] = useState<Store>(() => snapshot(getTenant(tenantId)));
+  const pushToast = (input: string | ToastInput) => {
+    const next: ToastRecord = typeof input === "string"
+      ? { id: `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, message: input, variant: "success", duration: 4200 }
+      : { id: `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, variant: input.variant ?? "success", duration: input.duration ?? 4200, message: input.message, actionLabel: input.actionLabel, onAction: input.onAction };
+    setToasts((current) => [...current, next].slice(-4));
+  };
+  const dismissToast = (id: string) => setToasts((current) => current.filter((item) => item.id !== id));
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("og-theme", theme);
   }, [theme]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3400);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
 
   const tenant = getTenant(tenantId);
 
@@ -165,7 +183,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTenantIdState(id);
     localStorage.setItem("og-tenant", id);
     setStore(snapshot(getTenant(id)));
-    setToast(`Switched to ${getTenant(id).name}`);
+    pushToast({ message: `Switched to ${getTenant(id).name}`, variant: "info" });
   };
 
   const value = useMemo<AppValue>(() => {
@@ -176,7 +194,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (role === "site-owner" && (action === "review" || action === "provision")) return true;
       return false;
     };
-    const notify = (message: string) => setToast(message);
+    const notify = pushToast;
     return {
       ...store,
       tenant,
@@ -204,8 +222,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setNotifications: (next) => setNotificationsState((current) => ({ ...current, ...next })),
       hiddenKpis,
       toggleKpi: (id) => setHiddenKpis((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id])),
-      toast,
+      toasts,
       notify,
+      dismissToast,
+      markAllAlertsRead: () => setStore((current) => ({ ...current, alerts: current.alerts.map((alert) => ({ ...alert, acknowledged: true })) })),
       actor,
       can,
       blockUser: (id) => {
@@ -325,7 +345,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     // setTenantId closes over latest getters via getTenant; store identity is the refresh trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store, tenant, tenantId, role, theme, threshold, notifications, hiddenKpis, toast]);
+  }, [store, tenant, tenantId, role, theme, threshold, notifications, hiddenKpis, toasts]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

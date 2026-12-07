@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { ChevronDownIcon, ChevronUpDownIcon, ChevronUpIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { createPortal } from "react-dom";
+import { ArrowsPointingInIcon, ArrowsPointingOutIcon, ChevronDownIcon, ChevronUpDownIcon, ChevronUpIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, ViewColumnsIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Link } from "react-router-dom";
 import { classifyFile, countsAsCold, fileBreakdown, COLD_DEFINITION, INACTIVE_FILE_DEFINITION, NEVER_DEFINITION } from "@/data/metrics";
 import type { ActivityClass, FileSummary } from "@/data/types";
@@ -285,6 +286,7 @@ export function DataTable<T>({
   selected,
   onSelectedChange,
   rowMenu,
+  tools = false,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -298,6 +300,7 @@ export function DataTable<T>({
   selected?: ReadonlySet<string>;
   onSelectedChange?: (next: Set<string>) => void;
   rowMenu?: (row: T) => RowMenuItem[];
+  tools?: boolean;
 }) {
   const [pageSize, setPageSize] = useState(initialPageSize);
   const [page, setPage] = useState(0);
@@ -305,7 +308,26 @@ export function DataTable<T>({
   const [showFilters, setShowFilters] = useState(false);
   const [columnQuery, setColumnQuery] = useState<Record<string, string>>({});
   const [menu, setMenu] = useState<{ x: number; y: number; key: string } | null>(null);
-  const filterable = columns.some((column) => column.filterText);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [density, setDensity] = useState<"compact" | "comfortable">("compact");
+  const [hiddenCols, setHiddenCols] = useState<Set<string>>(() => new Set());
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const shown = columns.filter((column) => !hiddenCols.has(column.id));
+  const filterable = shown.some((column) => column.filterText);
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFullscreen(false);
+    };
+    document.body.style.overflow = "hidden";
+    document.body.classList.add("og-fs");
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = "";
+      document.body.classList.remove("og-fs");
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [fullscreen]);
   useEffect(() => {
     setPage(0);
     setColumnQuery({});
@@ -353,10 +375,23 @@ export function DataTable<T>({
     else next.add(id);
     onSelectedChange(next);
   };
-  return (
-    <div className="og-card overflow-hidden">
+  const card = (
+    <div className={cn("og-card overflow-hidden", fullscreen && "og-fullscreen-card")}>
       <div className="og-dir-toolbar">
         {toolbar ?? <strong className="text-[13px]" data-testid="table-total">{formatNumber(rows.length)} {noun}</strong>}
+        {tools && (
+          <>
+            <button type="button" className="og-icon-tool" aria-expanded={columnsOpen} aria-label="Choose columns" title="Choose columns" onClick={() => setColumnsOpen((value) => !value)}>
+              <ViewColumnsIcon width={16} height={16} />
+            </button>
+            <button type="button" className="og-icon-tool" data-active={density === "comfortable" ? "true" : "false"} aria-pressed={density === "comfortable"} aria-label={density === "compact" ? "Comfortable density" : "Compact density"} title={density === "compact" ? "Comfortable density" : "Compact density"} onClick={() => setDensity((value) => (value === "compact" ? "comfortable" : "compact"))}>
+              <span className="text-[10px] font-bold">{density === "compact" ? "C" : "W"}</span>
+            </button>
+            <button type="button" className="og-icon-tool" data-active={fullscreen ? "true" : "false"} aria-pressed={fullscreen} aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"} title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"} onClick={() => setFullscreen((value) => !value)}>
+              {fullscreen ? <ArrowsPointingInIcon width={16} height={16} /> : <ArrowsPointingOutIcon width={16} height={16} />}
+            </button>
+          </>
+        )}
         {filterable && (
           <button type="button" className="og-icon-tool" data-active={showFilters ? "true" : "false"} aria-pressed={showFilters} aria-label={showFilters ? "Hide column filters" : "Show column filters"} title={showFilters ? "Hide column filters" : "Show column filters"} onClick={() => setShowFilters((value) => !value)}>
             <FunnelIcon width={16} height={16} />
@@ -367,7 +402,7 @@ export function DataTable<T>({
         <EmptyState title={`No ${noun}`} body="Nothing matches this filter. Clear the search or choose another category." />
       ) : (
         <div className="og-table-scroll">
-          <table className="og-table">
+          <table className="og-table" data-density={density}>
             <thead>
               <tr>
                 {selectable && (
@@ -375,7 +410,7 @@ export function DataTable<T>({
                     <input type="checkbox" checked={Boolean(allOnPage)} onChange={toggleAll} aria-label="Select all rows on this page" />
                   </th>
                 )}
-                {columns.map((column) => {
+                {shown.map((column) => {
                   const active = sort?.id === column.id;
                   return (
                     <th key={column.id} scope="col" aria-sort={column.sort ? (active ? (sort?.dir === "asc" ? "ascending" : "descending") : "none") : undefined} className={column.className}>
@@ -398,7 +433,7 @@ export function DataTable<T>({
               {showFilters && filterable && (
                 <tr className="og-filter-row">
                   {selectable && <th className="og-col-check" />}
-                  {columns.map((column) => (
+                  {shown.map((column) => (
                     <th key={column.id}>
                       {column.filterText ? (
                         <input
@@ -442,7 +477,7 @@ export function DataTable<T>({
                         <input type="checkbox" checked={Boolean(selected?.has(id))} onChange={() => toggleOne(id)} aria-label={`Select row ${id}`} />
                       </td>
                     )}
-                    {columns.map((column) => (
+                    {shown.map((column) => (
                       <td key={column.id} className={column.className}>{column.cell(row)}</td>
                     ))}
                   </tr>
@@ -473,7 +508,112 @@ export function DataTable<T>({
           ))}
         </div>
       )}
+      {columnsOpen && tools && (
+        <div className="og-col-panel" role="dialog" aria-label="Choose columns">
+          <div className="mb-1 flex items-center justify-between">
+            <strong className="text-sm">Choose columns</strong>
+            <button type="button" className="og-icon-btn" aria-label="Close column selector" onClick={() => setColumnsOpen(false)}><XMarkIcon width={14} height={14} /></button>
+          </div>
+          <p className="mb-2 text-xs text-muted">Select the details to display in the table. Keep at least one column visible.</p>
+          <div className="space-y-1">
+            {columns.map((column) => {
+              const visible = !hiddenCols.has(column.id);
+              return (
+                <label key={column.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={visible}
+                    disabled={visible && shown.length === 1}
+                    onChange={() => {
+                      setHiddenCols((current) => {
+                        const next = new Set(current);
+                        if (next.has(column.id)) next.delete(column.id);
+                        else if (shown.length > 1) next.add(column.id);
+                        return next;
+                      });
+                    }}
+                  />
+                  {column.header || "Actions"}
+                </label>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex justify-end gap-2">
+            <Button variant="ghost" disabled={hiddenCols.size === 0} onClick={() => setHiddenCols(new Set())}>Reset columns</Button>
+            <Button variant="primary" onClick={() => setColumnsOpen(false)}>Done</Button>
+          </div>
+        </div>
+      )}
     </div>
+  );
+  if (fullscreen) {
+    return createPortal(
+      <div className="og-fullscreen" role="dialog" aria-modal="true" aria-label={`${noun} fullscreen`}>
+        {card}
+      </div>,
+      document.body,
+    );
+  }
+  return card;
+}
+
+export function SavedViews({
+  scope,
+  current,
+  onApply,
+}: {
+  scope: string;
+  current: { category: string; query: string };
+  onApply: (next: { category: string; query: string }) => void;
+}) {
+  const key = `og-views-${scope}`;
+  const [views, setViews] = useState<{ name: string; category: string; query: string }[]>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) ?? "[]") as { name: string; category: string; query: string }[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const save = () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const next = [...views.filter((view) => view.name !== trimmed), { name: trimmed, ...current }];
+    setViews(next);
+    localStorage.setItem(key, JSON.stringify(next));
+    setOpen(false);
+    setName("");
+  };
+  return (
+    <>
+      <select
+        className="og-input h-8 max-w-[150px]"
+        aria-label="Saved views"
+        value=""
+        onChange={(event) => {
+          const view = views.find((item) => item.name === event.target.value);
+          if (view) onApply({ category: view.category, query: view.query });
+        }}
+      >
+        <option value="">Saved views</option>
+        {views.map((view) => <option key={view.name} value={view.name}>{view.name}</option>)}
+      </select>
+      <button type="button" className="og-icon-tool" aria-label="Save view" title="Save view" onClick={() => setOpen(true)}>
+        <span className="text-[11px] font-bold">Save</span>
+      </button>
+      <Dialog open={open} title="Save view" onClose={() => setOpen(false)}>
+        <p className="text-sm text-muted">Saves the current category and search for this directory on this browser.</p>
+        <label className="mt-3 block text-sm">Name
+          <input className="og-input mt-1 w-full" value={name} onChange={(event) => setName(event.target.value)} placeholder="Inactive guests" />
+        </label>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="primary" disabled={!name.trim()} onClick={save}>Save view</Button>
+        </div>
+      </Dialog>
+    </>
   );
 }
 

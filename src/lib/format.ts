@@ -19,6 +19,37 @@ export function formatWhen(iso: string | null | undefined, withTime = true) {
   return `${date}, ${h}:${m} ${ap} UTC`;
 }
 
+const FROZEN_NOW = Date.parse("2026-12-07T11:33:00Z");
+
+export function relativeTime(iso: string | null | undefined) {
+  if (!iso) return "Just now";
+  const delta = FROZEN_NOW - Date.parse(iso);
+  if (Number.isNaN(delta)) return "Just now";
+  const minutes = Math.round(delta / 60000);
+  if (minutes < 0) {
+    const ahead = Math.abs(minutes);
+    if (ahead < 60) return `in ${ahead}m`;
+    const hoursAhead = Math.round(ahead / 60);
+    if (hoursAhead < 48) return `in ${hoursAhead}h`;
+    return `in ${Math.round(hoursAhead / 24)}d`;
+  }
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 14) return `${days}d ago`;
+  return formatWhen(iso, false);
+}
+
+export function dayBucket(iso: string): "Today" | "Yesterday" | "Earlier" {
+  const day = iso.slice(0, 10);
+  if (day === "2026-12-07") return "Today";
+  if (day === "2026-12-06") return "Yesterday";
+  return "Earlier";
+}
+
 export function formatDay(iso: string) {
   const d = new Date(iso.includes("T") ? iso : `${iso}T00:00:00Z`);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;

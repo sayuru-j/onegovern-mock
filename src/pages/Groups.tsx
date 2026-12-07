@@ -4,9 +4,9 @@ import { ClipboardDocumentIcon, MagnifyingGlassIcon, UserGroupIcon } from "@hero
 import { useApp } from "@/context/AppContext";
 import { groupTypeLabel } from "@/data/metrics";
 import type { Group, GroupType } from "@/data/types";
-import { formatWhen } from "@/lib/format";
+import { downloadCsv, formatWhen } from "@/lib/format";
 import { blockedReason } from "@/components/shell";
-import { Badge, Button, ConfirmDialog, DangerZone, DataTable, DetailDrawer, Dialog, EmptyState, Kpi, PageHeader, PageSkeleton, useViewLoad } from "@/components/kit";
+import { Badge, Button, ConfirmDialog, DangerZone, DataTable, DetailDrawer, Dialog, EmptyState, Kpi, PageHeader, PageSkeleton, SavedViews, useViewLoad } from "@/components/kit";
 
 export function GroupsPage() {
   const app = useApp();
@@ -50,6 +50,7 @@ export function GroupsPage() {
           selectable
           selected={selected}
           onSelectedChange={setSelected}
+          tools
           onRow={openGroup}
           rowMenu={(group) => [
             { id: "open", label: "Open", onSelect: () => openGroup(group) },
@@ -57,6 +58,7 @@ export function GroupsPage() {
           ]}
           toolbar={
             <>
+              <SavedViews scope="groups" current={{ category: type, query }} onApply={(next) => { setType(next.category as "all" | GroupType); setQuery(next.query); }} />
               <select className="og-input h-8 max-w-[200px]" value={type} aria-label="Group type" onChange={(event) => setType(event.target.value as "all" | GroupType)}>
                 <option value="all">All types</option>
                 <option value="security">Security</option>
@@ -69,6 +71,7 @@ export function GroupsPage() {
                 <input className="og-input" placeholder="Search groups" value={query} onChange={(event) => setQuery(event.target.value)} />
               </label>
               <span className="og-total" data-testid="table-total">{rows.length} groups</span>
+              <Button className="h-8" onClick={() => { const list = picked.length ? picked : rows; downloadCsv("groups.csv", [["Name", "Email", "Type", "Members"], ...list.map((group) => [group.name, group.email ?? "Not mail-enabled", group.type, String(group.memberIds.length)])]); app.notify({ message: "CSV downloaded.", variant: "success" }); }}>CSV</Button>
               <button type="button" className="og-icon-tool" aria-label="Copy" title={picked.length ? "Copy selected rows" : "Copy filtered rows"} onClick={() => { const list = picked.length ? picked : rows; void navigator.clipboard?.writeText(list.map((group) => group.name).join("\n")); app.notify(`Copied ${list.length} ${picked.length ? "selected" : "filtered"}`); }}>
                 <ClipboardDocumentIcon width={16} height={16} />
               </button>

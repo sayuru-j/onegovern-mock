@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { ChevronDownIcon, ChevronRightIcon, ChevronUpDownIcon, ChevronUpIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ChevronDownIcon, ChevronUpDownIcon, ChevronUpIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Link } from "react-router-dom";
 import { classifyFile, countsAsCold, fileBreakdown, COLD_DEFINITION, INACTIVE_FILE_DEFINITION, NEVER_DEFINITION } from "@/data/metrics";
 import type { ActivityClass, FileSummary } from "@/data/types";
@@ -42,6 +42,7 @@ export function PageHeader({
   description,
   meta,
   actions,
+  compact,
 }: {
   eyebrow: string;
   title: string;
@@ -49,6 +50,7 @@ export function PageHeader({
   meta?: string;
   actions?: ReactNode;
   crumbs?: { label: string; to?: string }[];
+  compact?: boolean;
 }) {
   useEffect(() => {
     document.title = `${title} · OneGovern`;
@@ -57,8 +59,8 @@ export function PageHeader({
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         <div className="og-eyebrow">{eyebrow}</div>
-        <h1 className="og-title">{title}</h1>
-        <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">{description}</p>
+        <h1 className={compact ? "og-title og-title-compact" : "og-title"}>{title}</h1>
+        <p className={cn("max-w-3xl text-muted", compact ? "text-xs leading-5" : "mt-1 text-sm leading-6")}>{description}</p>
         {meta && <p className="mt-2 text-xs text-faint">{meta}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -259,8 +261,15 @@ export interface Column<T> {
   id: string;
   header: string;
   sort?: (row: T) => string | number;
+  filterText?: (row: T) => string;
   cell: (row: T) => ReactNode;
   className?: string;
+}
+
+export interface RowMenuItem {
+  id: string;
+  label: string;
+  onSelect: () => void;
 }
 
 export function DataTable<T>({
@@ -271,6 +280,11 @@ export function DataTable<T>({
   noun,
   resetKey = "",
   initialPageSize = 25,
+  toolbar,
+  selectable = false,
+  selected,
+  onSelectedChange,
+  rowMenu,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -279,49 +293,88 @@ export function DataTable<T>({
   noun: string;
   resetKey?: string;
   initialPageSize?: number;
+  toolbar?: ReactNode;
+  selectable?: boolean;
+  selected?: ReadonlySet<string>;
+  onSelectedChange?: (next: Set<string>) => void;
+  rowMenu?: (row: T) => RowMenuItem[];
 }) {
   const [pageSize, setPageSize] = useState(initialPageSize);
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<{ id: string; dir: "asc" | "desc" } | null>(null);
-  useEffect(() => setPage(0), [resetKey, pageSize]);
+  const [showFilters, setShowFilters] = useState(false);
+  const [columnQuery, setColumnQuery] = useState<Record<string, string>>({});
+  const [menu, setMenu] = useState<{ x: number; y: number; key: string } | null>(null);
+  const filterable = columns.some((column) => column.filterText);
+  useEffect(() => {
+    setPage(0);
+    setColumnQuery({});
+  }, [resetKey, pageSize]);
+  const narrowed = useMemo(() => {
+    const active = Object.entries(columnQuery).filter(([, value]) => value.trim());
+    if (active.length === 0) return rows;
+    return rows.filter((row) => active.every(([id, query]) => {
+      const column = columns.find((item) => item.id === id);
+      return (column?.filterText?.(row) ?? "").toLowerCase().includes(query.trim().toLowerCase());
+    }));
+  }, [rows, columnQuery, columns]);
   const sorted = useMemo(() => {
-    if (!sort) return rows;
+    if (!sort) return narrowed;
     const column = columns.find((item) => item.id === sort.id);
-    if (!column?.sort) return rows;
-    const copy = [...rows].sort((a, b) => {
+    if (!column?.sort) return narrowed;
+    const copy = [...narrowed].sort((a, b) => {
       const left = column.sort!(a);
       const right = column.sort!(b);
       if (typeof left === "number" && typeof right === "number") return left - right;
       return String(left).localeCompare(String(right));
     });
     return sort.dir === "asc" ? copy : copy.reverse();
-  }, [rows, sort, columns]);
+  }, [narrowed, sort, columns]);
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, pages - 1);
   const start = sorted.length === 0 ? 0 : safePage * pageSize + 1;
   const end = Math.min(sorted.length, (safePage + 1) * pageSize);
   const visible = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const visibleKeys = visible.map(rowKey);
+  const allOnPage = selectable && visibleKeys.length > 0 && visibleKeys.every((id) => selected?.has(id));
+  const menuRow = menu ? rows.find((row) => rowKey(row) === menu.key) : undefined;
+  const menuItems = menuRow && rowMenu ? rowMenu(menuRow) : [];
+  const toggleAll = () => {
+    if (!onSelectedChange || !selected) return;
+    const next = new Set(selected);
+    if (allOnPage) visibleKeys.forEach((id) => next.delete(id));
+    else visibleKeys.forEach((id) => next.add(id));
+    onSelectedChange(next);
+  };
+  const toggleOne = (id: string) => {
+    if (!onSelectedChange || !selected) return;
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    onSelectedChange(next);
+  };
   return (
     <div className="og-card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-        <div>
-          <div className="text-sm font-semibold" data-testid="table-total">{formatNumber(rows.length)} {noun}</div>
-          <div className="text-xs text-muted">Showing {start}–{end} of {formatNumber(rows.length)}</div>
-        </div>
-        <label className="flex items-center gap-2 text-xs text-muted">
-          Rows per page
-          <select className="og-input h-8" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
-            {[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}
-          </select>
-        </label>
+      <div className="og-dir-toolbar">
+        {toolbar ?? <strong className="text-[13px]" data-testid="table-total">{formatNumber(rows.length)} {noun}</strong>}
+        {filterable && (
+          <button type="button" className="og-icon-tool" data-active={showFilters ? "true" : "false"} aria-pressed={showFilters} aria-label={showFilters ? "Hide column filters" : "Show column filters"} title={showFilters ? "Hide column filters" : "Show column filters"} onClick={() => setShowFilters((value) => !value)}>
+            <FunnelIcon width={16} height={16} />
+          </button>
+        )}
       </div>
-      {rows.length === 0 ? (
+      {sorted.length === 0 ? (
         <EmptyState title={`No ${noun}`} body="Nothing matches this filter. Clear the search or choose another category." />
       ) : (
         <div className="og-table-scroll">
           <table className="og-table">
             <thead>
               <tr>
+                {selectable && (
+                  <th scope="col" className="og-col-check">
+                    <input type="checkbox" checked={Boolean(allOnPage)} onChange={toggleAll} aria-label="Select all rows on this page" />
+                  </th>
+                )}
                 {columns.map((column) => {
                   const active = sort?.id === column.id;
                   return (
@@ -341,50 +394,126 @@ export function DataTable<T>({
                     </th>
                   );
                 })}
-                {onRow && <th scope="col" className="w-10"><span className="sr-only">Open</span></th>}
               </tr>
+              {showFilters && filterable && (
+                <tr className="og-filter-row">
+                  {selectable && <th className="og-col-check" />}
+                  {columns.map((column) => (
+                    <th key={column.id}>
+                      {column.filterText ? (
+                        <input
+                          className="og-input h-7 w-full text-xs"
+                          type="search"
+                          aria-label={`Filter ${column.header}`}
+                          placeholder="Filter…"
+                          value={columnQuery[column.id] ?? ""}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            setColumnQuery((current) => ({ ...current, [column.id]: value }));
+                            setPage(0);
+                          }}
+                        />
+                      ) : null}
+                    </th>
+                  ))}
+                </tr>
+              )}
             </thead>
             <tbody>
-              {visible.map((row) => (
-                <tr
-                  key={rowKey(row)}
-                  className={cn(onRow && "cursor-pointer")}
-                  tabIndex={onRow ? 0 : undefined}
-                  role={onRow ? "button" : undefined}
-                  onClick={onRow ? (event) => {
-                    const target = event.target as HTMLElement;
-                    if (target.closest("a, button")) return;
-                    onRow(row);
-                  } : undefined}
-                  onKeyDown={onRow ? (event) => {
-                    if (event.target !== event.currentTarget) return;
-                    if (event.key === "Enter" || event.key === " ") {
+              {visible.map((row) => {
+                const id = rowKey(row);
+                return (
+                  <tr
+                    key={id}
+                    data-selected={selected?.has(id) ? "true" : "false"}
+                    className={cn(onRow && "cursor-pointer")}
+                    onContextMenu={rowMenu ? (event) => {
                       event.preventDefault();
+                      setMenu({ x: event.clientX, y: event.clientY, key: id });
+                    } : undefined}
+                    onClick={onRow ? (event) => {
+                      const target = event.target as HTMLElement;
+                      if (target.closest("a, button, input, label")) return;
                       onRow(row);
-                    }
-                  } : undefined}
-                >
-                  {columns.map((column) => (
-                    <td key={column.id} className={column.className}>{column.cell(row)}</td>
-                  ))}
-                  {onRow && (
-                    <td className="w-10 text-faint">
-                      <ChevronRightIcon width={16} height={16} aria-hidden />
-                    </td>
-                  )}
-                </tr>
-              ))}
+                    } : undefined}
+                  >
+                    {selectable && (
+                      <td className="og-col-check">
+                        <input type="checkbox" checked={Boolean(selected?.has(id))} onChange={() => toggleOne(id)} aria-label={`Select row ${id}`} />
+                      </td>
+                    )}
+                    {columns.map((column) => (
+                      <td key={column.id} className={column.className}>{column.cell(row)}</td>
+                    ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
-      {rows.length > 0 && (
-        <nav className="flex items-center justify-end gap-2 border-t border-line px-4 py-2" aria-label="Pagination">
-          <Button variant="ghost" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Previous</Button>
-          <span className="tabular text-xs text-muted">Page {safePage + 1} of {pages}</span>
-          <Button variant="ghost" disabled={safePage >= pages - 1} onClick={() => setPage(safePage + 1)}>Next</Button>
-        </nav>
+      <nav className="og-pager" aria-label="Pagination">
+        <div className="og-pager-left">
+          <span>Rows per page</span>
+          <select aria-label="Rows per page" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+            {[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+          <span className="tabular">{sorted.length === 0 ? "0–0" : `${start}–${end}`} of {formatNumber(sorted.length)}</span>
+        </div>
+        <div className="og-pager-right">
+          <button type="button" disabled={safePage === 0} aria-label="Previous page" onClick={() => setPage(safePage - 1)}>‹</button>
+          <button type="button" data-active="true" aria-current="page">{safePage + 1}</button>
+          <button type="button" disabled={safePage >= pages - 1} aria-label="Next page" onClick={() => setPage(safePage + 1)}>›</button>
+        </div>
+      </nav>
+      {menu && menuItems.length > 0 && (
+        <div className="og-context" style={{ top: menu.y, left: menu.x }} role="menu" onMouseLeave={() => setMenu(null)}>
+          {menuItems.map((item) => (
+            <button key={item.id} type="button" role="menuitem" onClick={() => { item.onSelect(); setMenu(null); }}>{item.label}</button>
+          ))}
+        </div>
       )}
+    </div>
+  );
+}
+
+export function DetailDrawer({
+  open,
+  title,
+  subtitle,
+  onClose,
+  children,
+  footer,
+}: {
+  open: boolean;
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="og-drawer-backdrop" onMouseDown={onClose}>
+      <aside className="og-drawer" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}>
+        <header className="og-drawer-head">
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-semibold">{title}</h2>
+            {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
+          </div>
+          <button type="button" className="og-icon-btn" aria-label="Close" onClick={onClose}><XMarkIcon width={16} height={16} /></button>
+        </header>
+        <div className="og-drawer-body">{children}</div>
+        {footer && <footer className="og-drawer-foot">{footer}</footer>}
+      </aside>
     </div>
   );
 }

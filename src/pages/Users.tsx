@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { CheckIcon, ClipboardDocumentIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/context/AppContext";
 import { daysBetween, personInactive, userStats } from "@/data/metrics";
 import type { User } from "@/data/types";
-import { downloadCsv, downloadHtmlReport, formatGb, formatWhen } from "@/lib/format";
+import { downloadCsv, downloadHtmlReport, formatGb, formatWhen, initials } from "@/lib/format";
 import { blockedReason } from "@/components/shell";
-import { Avatar, Badge, Button, ConfirmDialog, DangerZone, DataTable, Dialog, EmptyState, Kpi, PageHeader, PageSkeleton, useViewLoad } from "@/components/kit";
+import { Avatar, Badge, Button, ConfirmDialog, DangerZone, DataTable, DetailDrawer, Dialog, EmptyState, PageHeader, PageSkeleton, useViewLoad } from "@/components/kit";
 
 const CATEGORIES: { id: string; label: string }[] = [
   { id: "all", label: "All" },
@@ -47,6 +48,9 @@ export function UsersPage() {
   const [query, setQuery] = useState("");
   const [hideService, setHideService] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [drawerId, setDrawerId] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<"block" | "delete" | null>(null);
   const loading = useViewLoad(`${app.tenantId}-${category}`);
   const stats = userStats(app.users, app.threshold);
   const rows = useMemo(() => {
@@ -57,57 +61,127 @@ export function UsersPage() {
       return haystack.includes(query.trim().toLowerCase());
     });
   }, [app.users, app.threshold, category, query, hideService]);
-  const exportRows = () => [
+  const noun = category === "all" && !hideService && !query ? "users" : "matching users";
+  const picked = rows.filter((user) => selected.has(user.id));
+  const one = picked.length === 1 ? picked[0] : app.users.find((user) => user.id === drawerId) ?? null;
+  const drawer = app.users.find((user) => user.id === drawerId) ?? null;
+  const exportRows = (list: User[]) => [
     ["Name", "Email", "Department", "Title", "Sign-in", "Type", "License", "Last sign-in"],
-    ...rows.map((user) => [user.displayName, user.email, user.department, user.title, user.signIn, user.kind, user.license, formatWhen(user.lastSignIn)]),
+    ...list.map((user) => [user.displayName, user.email, user.department, user.title, user.signIn, user.kind, user.license, formatWhen(user.lastSignIn)]),
   ];
+  const openUser = (user: User) => {
+    setDrawerId(user.id);
+    setSelected(new Set([user.id]));
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setDrawerId(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   if (loading) return <PageSkeleton />;
+  const categoryLabel = CATEGORIES.find((item) => item.id === category)?.label ?? "All";
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
-        eyebrow="AccessCTRL"
+        compact
+        eyebrow="AccessCTRL / Users"
         title="Users"
         description="Everyone in the tenant. Guests are shown by name and home email. Service accounts are badged and can be hidden. The count is the filtered total, not the page size."
         crumbs={[{ label: "Access", to: "/access" }, { label: "Users" }]}
-        actions={
-          <>
-            <Button onClick={() => { downloadCsv("users.csv", exportRows()); app.notify("CSV downloaded."); }}>CSV</Button>
-            <Button onClick={() => { downloadCsv("users-excel.csv", exportRows()); app.notify("Excel-compatible CSV downloaded."); }}>Excel</Button>
-            <Button onClick={() => { downloadHtmlReport("users.html", "Users", exportRows().map((row) => row.map(String))); app.notify("Print report downloaded. Open it and print to PDF."); }}>PDF</Button>
-            <Button variant="primary" onClick={() => setScheduleOpen(true)}>Schedule</Button>
-          </>
-        }
       />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Kpi testId="metric-users" label="Total users" value={String(stats.total)} hint={`Licensed ${stats.licensed} + unlicensed ${stats.unlicensed}`} to="/access/users" linkLabel="Showing all accounts" />
-        <Kpi label="External" value={String(stats.external)} hint="Guest accounts, by display name" />
-        <Kpi label="Unlicensed" value={String(stats.unlicensed)} hint="Includes guests and service accounts" />
-        <Kpi label="Licensed" value={String(stats.licensed)} hint="Microsoft 365 E3 or E5" />
-        <Kpi label={`Inactive ≥ ${app.threshold} days`} value={String(stats.inactive)} hint="Same threshold as Settings, Outsider and the score" />
+      <div className="og-kpi-strip" aria-label="User summary">
+        <SummaryChip testId="metric-users" active={category === "all"} label="Total users" value={stats.total} onClick={() => setCategory("all")} />
+        <SummaryChip active={category === "external"} label="External" value={stats.external} onClick={() => setCategory("external")} />
+        <SummaryChip active={category === "unlicensed"} label="Unlicensed" value={stats.unlicensed} onClick={() => setCategory("unlicensed")} />
+        <SummaryChip active={category === "licensed"} label="Licensed" value={stats.licensed} onClick={() => setCategory("licensed")} />
+        <SummaryChip active={category === "inactive"} label={`Inactive ≥ ${app.threshold}d`} value={stats.inactive} onClick={() => setCategory("inactive")} />
       </div>
-      <p className="text-xs text-muted">Licensed and unlicensed add up to the total. Inactive overlaps those cards. Categories can overlap. {stats.service} service accounts are included unless you hide them. {stats.deleted} deleted accounts are only in the Deleted category.</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <select className="og-input" value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Category">
-          {CATEGORIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-        <input className="og-input min-w-[220px] flex-1" placeholder="Search by name, email or department" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hideService} onChange={(event) => setHideService(event.target.checked)} /> Hide service accounts</label>
-        <Link className="text-sm font-medium text-brand" to="/govern/alerts">Configure alerts</Link>
+      <p className="text-[11px] leading-4 text-muted">Licensed {stats.licensed} and unlicensed {stats.unlicensed} add up to the total. Inactive overlaps those cards. {stats.service} service accounts are included unless you hide them. {stats.deleted} deleted accounts are only in the Deleted category.</p>
+      <div className="og-dir">
+        <DataTable
+          rows={rows}
+          resetKey={`${category}-${query}-${hideService}-${app.tenantId}`}
+          noun={noun}
+          rowKey={(user) => user.id}
+          selectable
+          selected={selected}
+          onSelectedChange={setSelected}
+          onRow={openUser}
+          rowMenu={(user) => [
+            { id: "open", label: "Open", onSelect: () => openUser(user) },
+            { id: "page", label: "Open full page", onSelect: () => navigate(`/access/users/${user.id}`) },
+            { id: "lens", label: "Open in Lens", onSelect: () => navigate(`/access/lens?user=${user.id}`) },
+            { id: "trail", label: "View access Trail", onSelect: () => navigate(`/access/trail?actor=${user.id}`) },
+          ]}
+          toolbar={
+            <>
+              <select className="og-input h-8 max-w-[180px]" value={category} onChange={(event) => setCategory(event.target.value)} aria-label="User category">
+                {CATEGORIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+              <label className="og-dir-search">
+                <MagnifyingGlassIcon aria-hidden />
+                <input className="og-input" placeholder="Search by name, email or department" value={query} onChange={(event) => setQuery(event.target.value)} />
+              </label>
+              <span className="og-total" data-testid="table-total">{rows.length} {noun} · {categoryLabel}</span>
+              <button type="button" className="og-icon-tool" aria-label="Copy" title={picked.length ? "Copy selected rows" : "Copy filtered rows"} onClick={() => { const list = picked.length ? picked : rows; void navigator.clipboard?.writeText(list.map((user) => `${user.displayName}\t${user.email}`).join("\n")); app.notify(picked.length ? `Copied ${picked.length} selected` : `Copied ${list.length} filtered`); }}>
+                <ClipboardDocumentIcon width={16} height={16} />
+              </button>
+              <Button className="h-8" onClick={() => { downloadCsv("users.csv", exportRows(picked.length ? picked : rows)); app.notify("CSV downloaded."); }}>CSV</Button>
+              <Button className="h-8" onClick={() => { downloadCsv("users-excel.csv", exportRows(picked.length ? picked : rows)); app.notify("Excel-compatible CSV downloaded."); }}>Excel</Button>
+              <Button className="h-8" onClick={() => { downloadHtmlReport("users.html", "Users", exportRows(picked.length ? picked : rows).map((row) => row.map(String))); app.notify("Print report downloaded. Open it and print to PDF."); }}>PDF</Button>
+              <Button className="h-8" variant="primary" onClick={() => setScheduleOpen(true)}>Schedule</Button>
+            </>
+          }
+          columns={[
+            { id: "name", header: "Display name", sort: (user) => user.displayName, filterText: (user) => user.displayName, cell: (user) => (
+              <div className="og-name">
+                <span className="og-avatar-sm" aria-hidden>{initials(user.displayName)}</span>
+                <button type="button" className="og-name-link" title={`Open ${user.displayName}`} onClick={() => openUser(user)}>{user.displayName}</button>
+                <TypeBadges user={user} compact />
+              </div>
+            ) },
+            { id: "user", header: "Username", sort: (user) => user.email, filterText: (user) => user.email, className: "og-sub", cell: (user) => <span title={user.email}>{user.email}</span> },
+            { id: "dept", header: "Department", sort: (user) => user.department, filterText: (user) => user.department, cell: (user) => user.department || <span className="text-muted">—</span> },
+            { id: "signin", header: "Sign-in", sort: (user) => user.signIn, filterText: (user) => user.signIn, cell: (user) => <Badge tone={user.signIn === "allowed" ? "good" : "bad"}>{user.signIn === "allowed" ? "Allowed" : "Blocked"}</Badge> },
+            { id: "external", header: "External", sort: (user) => user.kind === "guest" ? 1 : 0, filterText: (user) => user.kind === "guest" ? "yes" : "no", cell: (user) => user.kind === "guest" ? <CheckIcon className="text-[var(--good)]" width={16} height={16} aria-label="External" /> : <span className="text-muted">—</span> },
+            { id: "last", header: "Last sign-in", sort: (user) => user.lastSignIn ?? "", filterText: (user) => formatWhen(user.lastSignIn), cell: (user) => formatWhen(user.lastSignIn) },
+          ]}
+        />
+        <aside className="og-side" aria-label="Manage users">
+          <h2>Manage</h2>
+          <div className="og-side-actions">
+            {one && <Button onClick={() => setDrawerId(one.id)}>Open {one.displayName}</Button>}
+            {picked.length === 1 && <Button onClick={() => navigate(`/access/users/${picked[0].id}`)}>Open full page</Button>}
+            {picked.length === 1 && <Button onClick={() => navigate(`/access/lens?user=${picked[0].id}`)}>Open in Lens</Button>}
+            {picked.length === 1 && <Button onClick={() => navigate(`/access/trail?actor=${picked[0].id}`)}>View access Trail</Button>}
+            {picked.length === 1 && <Button onClick={() => navigate(`/access/sweep?q=${encodeURIComponent(picked[0].displayName)}`)}>Review in Sweep</Button>}
+            {picked.length === 1 && <Button variant="danger" disabled={!app.can("danger") || picked[0].deleted} title={blockedReason(app.can("danger"))} onClick={() => setConfirm("block")}>{picked[0].signIn === "blocked" ? "Allow sign-in" : "Block sign-in"}</Button>}
+            <Button onClick={() => navigate("/govern/alerts")}>Configure alerts</Button>
+            <label className="mt-1 flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={hideService} onChange={(event) => setHideService(event.target.checked)} /> Hide service accounts</label>
+          </div>
+          <p className="mt-2 text-[11px] leading-4 text-muted">{picked.length === 0 ? "Select one or more users for directory actions." : picked.length === 1 ? `Actions apply to ${picked[0].displayName}.` : `Actions apply to ${picked.length} selected users. Lens, Trail, and Sweep need a single user.`}</p>
+        </aside>
       </div>
-      <DataTable
-        rows={rows}
-        resetKey={`${category}-${query}-${hideService}-${app.tenantId}`}
-        noun={category === "all" && !hideService && !query ? "users" : "matching users"}
-        rowKey={(user) => user.id}
-        onRow={(user) => navigate(`/access/users/${user.id}`)}
-        columns={[
-          { id: "name", header: "Person", sort: (user) => user.displayName, cell: (user) => <Person user={user} /> },
-          { id: "dept", header: "Department", sort: (user) => user.department, cell: (user) => user.department || "Not set" },
-          { id: "signin", header: "Sign-in", sort: (user) => user.signIn, cell: (user) => <Badge tone={user.signIn === "allowed" ? "good" : "bad"}>{user.signIn === "allowed" ? "Allowed" : "Blocked"}</Badge> },
-          { id: "type", header: "Type", sort: (user) => user.kind, cell: (user) => <TypeBadges user={user} /> },
-          { id: "license", header: "License", sort: (user) => user.license, cell: (user) => user.license },
-          { id: "last", header: "Last sign-in", sort: (user) => user.lastSignIn ?? "", cell: (user) => formatWhen(user.lastSignIn) },
-        ]}
+      <DetailDrawer open={Boolean(drawer)} title={drawer?.displayName ?? ""} subtitle={drawer?.email} onClose={() => setDrawerId(null)} footer={drawer && <Button variant="primary" onClick={() => navigate(`/access/users/${drawer.id}`)}>Open full page</Button>}>
+        {drawer && (
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <Fact label="Department" value={drawer.department || "—"} />
+            <Fact label="Title" value={drawer.title || "—"} />
+            <Fact label="Sign-in" value={drawer.signIn === "allowed" ? "Allowed" : "Blocked"} />
+            <Fact label="License" value={drawer.license} />
+            <Fact label="Last sign-in" value={formatWhen(drawer.lastSignIn)} />
+            <Fact label="Type" value={drawer.kind} />
+          </dl>
+        )}
+      </DetailDrawer>
+      <ConfirmDialog
+        open={confirm === "block" && Boolean(one)}
+        title={one?.signIn === "blocked" ? "Allow sign-in" : "Block sign-in"}
+        body={one ? `${one.displayName} sign-in changes in this demo only.` : ""}
+        confirmLabel={one?.signIn === "blocked" ? "Allow sign-in" : "Block sign-in"}
+        requireText="BLOCK"
+        onClose={() => setConfirm(null)}
+        onConfirm={() => { if (one) { app.blockUser(one.id); app.notify(one.signIn === "blocked" ? "Sign-in allowed." : "Sign-in blocked."); } }}
       />
       <Dialog open={scheduleOpen} title="Schedule this user list" onClose={() => setScheduleOpen(false)}>
         <p className="text-sm text-muted">The current filter is saved with the schedule. Delivery uses the notification channels in Settings.</p>
@@ -237,25 +311,22 @@ export function UserDetailPage() {
   );
 }
 
-function Person({ user }: { user: User }) {
+function SummaryChip({ label, value, active, onClick, testId }: { label: string; value: number; active: boolean; onClick: () => void; testId?: string }) {
   return (
-    <div className="flex items-center gap-2">
-      <Avatar name={user.displayName} />
-      <div>
-        <div className="font-medium">{user.displayName}</div>
-        <div className="text-xs text-muted">{user.email}</div>
-      </div>
-    </div>
+    <button type="button" className="og-kpi-chip" data-active={active ? "true" : "false"} data-testid={testId} onClick={onClick}>
+      <span>{label}</span>
+      <strong className="tabular" data-testid={testId ? `${testId}-value` : undefined}>{value}</strong>
+    </button>
   );
 }
 
-function TypeBadges({ user }: { user: User }) {
+function TypeBadges({ user, compact }: { user: User; compact?: boolean }) {
   return (
     <span className="inline-flex flex-wrap gap-1">
       {user.kind === "guest" && <Badge tone="info">Guest</Badge>}
       {user.kind === "service" && <Badge>Service</Badge>}
       {user.admin && <Badge tone="brand">Admin</Badge>}
-      {user.kind === "member" && !user.admin && <Badge>Member</Badge>}
+      {user.kind === "member" && !user.admin && !compact && <Badge>Member</Badge>}
     </span>
   );
 }
